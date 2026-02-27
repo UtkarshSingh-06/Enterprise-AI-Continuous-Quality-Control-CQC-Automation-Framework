@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  cqc-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: cqc-fraud-detection-api
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_PATH=/app/models/fraud_detection_model.pt
+      - CONFIG_PATH=/app/config/config.yaml
+      - LOG_LEVEL=INFO
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - CLOUDWATCH_LOG_GROUP=${CLOUDWATCH_LOG_GROUP:-cqc-fraud-detection}
+    volumes:
+      - ./models:/app/models:ro
+      - ./logs:/app/logs
+      - ./config:/app/config:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - cqc-network
+
+  # Load testing service (optional)
+  locust:
+    image: locustio/locust:2.20.0
+    container_name: cqc-load-testing
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./tests/performance:/mnt/locust
+    command: -f /mnt/locust/locustfile.py --host http://cqc-api:8000
+    depends_on:
+      - cqc-api
+    networks:
+      - cqc-network
+    profiles:
+      - testing
+
+networks:
+  cqc-network:
+    driver: bridge

@@ -1,0 +1,72 @@
+# CQC Automation Framework Configuration
+
+# Model Configuration
+model:
+  name: "fraud_detection_model"
+  version: "1.0.0"
+  input_features: 30
+  hidden_layers: [64, 32, 16]
+  dropout_rate: 0.3
+  random_seed: 42
+
+# Training Configuration
+training:
+  batch_size: 64
+  epochs: 50
+  learning_rate: 0.001
+  early_stopping_patience: 5
+  validation_split: 0.2
+
+# Quality Gates - Thresholds for deployment
+quality_gates:
+  minimum_accuracy: 0.90
+  minimum_f1_score: 0.85
+  minimum_roc_auc: 0.92
+  maximum_inference_time_ms: 100
+  regression_threshold: 0.02  # Max allowed degradation from baseline
+
+# Data Validation
+data_validation:
+  check_missing_values: true
+  check_duplicates: true
+  check_data_types: true
+  check_value_ranges: true
+  missing_value_threshold: 0.05
+  duplicate_threshold: 0.01
+
+# Drift Detection
+drift_detection:
+  method: "psi"  # psi or kl_divergence
+  psi_threshold: 0.2
+  kl_threshold: 0.1
+  monitoring_window_size: 1000
+
+# API Configuration
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 2
+  timeout: 30
+  max_batch_size: 100
+
+# Logging Configuration
+logging:
+  level: "INFO"
+  format: "json"
+  log_predictions: true
+  log_confidence_distributions: true
+
+# Monitoring
+monitoring:
+  enabled: true
+  cloudwatch:
+    log_group: "cqc-fraud-detection"
+    log_stream_prefix: "api"
+    metrics_namespace: "CQC/FraudDetection"
+
+# Paths
+paths:
+  model_dir: "models"
+  data_dir: "data"
+  baseline_metrics: "config/baseline_metrics.json"
+  logs_dir: "logs"

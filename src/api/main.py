@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from src.api.schemas import (
     FeatureInput,
@@ -28,6 +28,27 @@ from src.api.schemas import (
 )
 from src.model.inference import ModelInference
 from src.utils.logging_config import setup_logging, get_structured_logger
+
+try:
+    from src.monitoring.prometheus_metrics import (
+        generate_metrics,
+        increment_prediction_total,
+        increment_errors_total,
+        observe_inference_latency,
+        observe_request_latency,
+        set_prediction_confidence,
+        set_health_status,
+        is_available as prometheus_available,
+    )
+except ImportError:
+    prometheus_available = lambda: False
+    generate_metrics = lambda: (b"# Prometheus not installed\n", "text/plain")
+    increment_prediction_total = lambda *a: None
+    increment_errors_total = lambda *a: None
+    observe_inference_latency = lambda *a: None
+    observe_request_latency = lambda *a, **k: None
+    set_prediction_confidence = lambda *a: None
+    set_health_status = lambda *a: None
 
 setup_logging()
 logger = get_structured_logger(__name__)
@@ -85,10 +106,22 @@ app.add_middleware(
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
-    """Log all incoming requests with timing."""
+    """Log all incoming requests with timing and record Prometheus metrics."""
     request_start = time.time()
     response = await call_next(request)
-    duration_ms = (time.time() - request_start) * 1000
+    duration_s = time.time() - request_start
+    duration_ms = duration_s * 1000
+
+    if prometheus_available():
+        observe_request_latency(
+            path=request.url.path or "/",
+            method=request.method,
+            latency_seconds=duration_s,
+        )
+        if response.status_code >= 500:
+            increment_errors_total("server_error")
+        elif response.status_code >= 400:
+            increment_errors_total("client_error")
 
     logger.info(
         "Request processed",
@@ -104,6 +137,7 @@ async def log_requests(request: Request, call_next):
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """Global exception handler for unhandled errors."""
+    increment_errors_total("unhandled_exception")
     logger.error(
         "Unhandled exception",
         path=request.url.path,
@@ -162,6 +196,9 @@ async def health_check():
 
     health = inference_engine.health_check()
 
+    if prometheus_available():
+        set_health_status(1 if health.get("status") == "healthy" else 0)
+
     return HealthResponse(
         status=health.get("status", "unknown"),
         model_loaded=health.get("model_loaded", False),
@@ -199,6 +236,11 @@ async def predict(features: FeatureInput):
         feature_array = features.to_array()
         result = inference_engine.predict(feature_array)
 
+        if prometheus_available():
+            increment_prediction_total("fraud" if result["prediction"] == 1 else "legitimate")
+            observe_inference_latency(result["inference_time_ms"] / 1000)
+            set_prediction_confidence(result["confidence"])
+
         logger.info(
             "Prediction made",
             prediction=result["prediction"],
@@ -209,17 +251,35 @@ async def predict(features: FeatureInput):
         return PredictionResponse(**result)
 
     except ValueError as e:
+        increment_errors_total("invalid_input")
         logger.warning("Invalid input", error=str(e))
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
     except Exception as e:
+        increment_errors_total("prediction_failed")
         logger.error("Prediction failed", error=str(e))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Prediction failed",
         )
+
+
+@app.get(
+    "/metrics",
+    tags=["Monitoring"],
+    summary="Prometheus metrics endpoint",
+    include_in_schema=False,
+)
+async def prometheus_metrics():
+    """
+    Expose Prometheus metrics for scraping.
+
+    Returns metrics in Prometheus exposition format.
+    """
+    metrics_bytes, content_type = generate_metrics()
+    return Response(content=metrics_bytes, media_type=content_type)
 
 
 @app.post(

@@ -5,7 +5,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-An enterprise-grade **Continuous Quality Control (CQC) Automation Framework** for AI/ML systems. This project demonstrates comprehensive capabilities in **Test Automation**, **CI/CD**, and **AI Model Quality Assurance** using a fraud detection model as the use case.
+An enterprise-grade **ML Reliability and Quality Assurance Platform** for production AI systems. Built for ML platform teams, it provides **real-time monitoring**, **feature store**, **automated retraining**, **canary/shadow deployment**, **advanced drift detection**, **experiment tracking**, **security controls**, and **alerting**.
 
 ## Table of Contents
 
@@ -37,12 +37,27 @@ An enterprise-grade **Continuous Quality Control (CQC) Automation Framework** fo
 - **Reproducibility**: Fixed seeds, versioned artifacts, stored configs
 
 ### CI/CD Pipeline
-- Automated testing on every push
-- Code quality checks (Black, isort, Flake8, MyPy)
-- 85% minimum test coverage enforcement
-- Quality gate validation before deployment
-- Docker image building and AWS deployment
-- Post-deployment health checks
+- Lint → Test → Model Validation → Build → Deploy
+- Code quality: Black, isort, Flake8, MyPy, Bandit (security)
+- 85% minimum test coverage
+- Quality gates block deployment on failure
+- Docker + AWS ECS deployment
+
+### Enterprise ML Platform Features
+- **Real-time Monitoring**: Prometheus `/metrics`, Grafana dashboards
+- **Feature Store**: Redis-based with versioning (training-serving consistency)
+- **Retraining Pipeline**: Prefect workflow on drift/regression
+- **Canary Deployment**: 90/10 traffic split with metrics evaluation
+- **Shadow Deployment**: Validate new models without affecting production
+- **Advanced Drift**: PSI, KL Divergence, Wasserstein + HTML/JSON reports
+- **Dataset Versioning**: DVC for reproducibility
+- **Experiment Tracking**: MLflow for hyperparameters, metrics, artifacts
+- **Security**: Input validation, adversarial detection, rate limiting
+- **Explainability**: SHAP and LIME
+- **Synthetic Test Data**: Edge-case generator for robustness testing
+- **Alerting**: Slack, Email, Webhooks
+- **Auto GitHub Issues**: On model regression or pipeline failure
+- **Infrastructure as Code**: Terraform for AWS
 
 ## Architecture
 
@@ -117,18 +132,29 @@ cqc-automation-framework/
 │   ├── monitoring/
 │   │   ├── cloudwatch.py         # AWS CloudWatch integration
 │   │   └── alerts.py             # Alert management
-│   └── utils/
-│       ├── logging_config.py     # Structured logging
-│       └── config_loader.py      # Configuration management
+│   ├── utils/
+│   │   ├── logging_config.py     # Structured logging
+│   │   └── config_loader.py      # Configuration management
+│   ├── feature_store/            # Redis feature store
+│   ├── deployment/               # Canary, shadow deployment
+│   ├── explainability/           # SHAP, LIME
+│   └── alerts/                   # Slack, webhook notifiers
 ├── validation/
 │   ├── data_validator.py         # Data quality validation
 │   ├── quality_gates.py          # Deployment quality gates
-│   └── drift_detector.py         # Data drift detection
+│   ├── drift_detector.py         # Data drift detection
+│   └── advanced_drift.py         # PSI, KL, Wasserstein
 ├── tests/
 │   ├── unit/                     # Unit tests
 │   ├── integration/              # Integration tests
 │   ├── regression/               # Regression tests
-│   └── performance/              # Performance tests
+│   ├── performance/              # Performance tests
+│   └── synthetic_data/           # Edge-case data generator
+├── pipelines/                    # Prefect retraining pipeline
+├── experiments/                  # MLflow tracking
+├── monitoring/                   # Prometheus config, Grafana dashboards
+├── infrastructure/terraform/     # IaC for AWS
+├── docs/ARCHITECTURE.md          # Detailed architecture
 ├── Dockerfile                    # Multi-stage Docker build
 ├── docker-compose.yml            # Local development setup
 ├── requirements.txt              # Python dependencies
@@ -170,6 +196,7 @@ cqc-automation-framework/
 5. **Access the API**
    - Swagger UI: http://localhost:8000/docs
    - Health Check: http://localhost:8000/health
+   - Prometheus Metrics: http://localhost:8000/metrics
 
 ### Docker Deployment
 
@@ -180,7 +207,40 @@ docker-compose up --build
 # Or build manually
 docker build -t cqc-fraud-detection .
 docker run -p 8000:8000 cqc-fraud-detection
+
+# Run with Prometheus + Grafana monitoring
+docker-compose --profile monitoring up --build
+# Prometheus: http://localhost:9090 | Grafana: http://localhost:3000
 ```
+
+## Monitoring
+
+### Prometheus & Grafana
+
+```bash
+docker-compose --profile monitoring up
+```
+
+- **Prometheus**: http://localhost:9090 (scrapes `/metrics` from API)
+- **Grafana**: http://localhost:3000 (admin/admin)
+- **API Metrics**: http://localhost:8000/metrics
+
+Metrics: `cqc_predictions_total`, `cqc_inference_latency_seconds`, `cqc_drift_score`, `cqc_errors_total`.
+
+### Retraining Workflow
+
+When drift or performance regression is detected:
+1. Prefect flow triggers
+2. Training script runs
+3. New model evaluated vs baseline
+4. Redeploy only if improved
+
+### Deployment Strategy
+
+- **Canary**: 10% traffic to new model, promote if metrics stable
+- **Shadow**: New model runs in parallel; logs comparisons
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
 
 ## Testing Strategy
 
@@ -276,7 +336,7 @@ if report.drift_detected:
   Black        Unit Tests    Baseline      Docker      AWS ECS
   isort      Integration    Comparison     Image      Health
   Flake8      Regression    Metrics                   Check
-  MyPy        Coverage
+  MyPy        Bandit        Coverage
 ```
 
 ### Triggering Deployments
@@ -369,6 +429,7 @@ Automatic alerts are raised for:
 | GET | `/statistics` | Inference statistics |
 | GET | `/confidence-distribution` | Confidence histogram |
 | POST | `/threshold` | Update classification threshold |
+| GET | `/metrics` | Prometheus metrics endpoint |
 
 ### Example Request
 

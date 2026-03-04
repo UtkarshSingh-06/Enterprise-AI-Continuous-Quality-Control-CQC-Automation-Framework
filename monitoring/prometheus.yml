@@ -1,0 +1,12 @@
+# Prometheus configuration for CQC ML Platform
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'cqc-api'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['cqc-api:8000']
+    scheme: http
+    # For local dev with host network, use: localhost:8000

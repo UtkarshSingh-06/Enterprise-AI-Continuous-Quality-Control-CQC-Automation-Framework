@@ -1,0 +1,10 @@
+# DVC configuration for dataset versioning
+# Run: dvc init (if not already done)
+# Add datasets: dvc add data/raw/ data/processed/
+
+[core]
+    remote = local
+
+['remote "local"']
+    url = /tmp/dvc-storage
+    # For cloud: url = s3://your-bucket/dvc-store

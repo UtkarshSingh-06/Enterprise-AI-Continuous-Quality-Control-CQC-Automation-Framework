@@ -12,7 +12,7 @@
         "targets": [
           {
             "expr": "rate(cqc_predictions_total[5m]) * 60",
-            "legendFormat": "{{class}}"
+            "legendFormat": "{{prediction_class}}"
           }
         ]
       },

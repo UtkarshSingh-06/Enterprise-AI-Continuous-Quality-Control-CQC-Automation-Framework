@@ -72,9 +72,9 @@ def _get_gauge(name: str, description: str, labels: list = None) -> "Gauge":
 
 def increment_prediction_total(label: str = "legitimate") -> None:
     """Increment prediction counter by class."""
-    c = _get_counter("predictions_total", "Total predictions", ["class"])
+    c = _get_counter("predictions_total", "Total predictions", ["prediction_class"])
     if c:
-        c.labels(class=label).inc()
+        c.labels(prediction_class=label).inc()
 
 
 def observe_inference_latency(latency_seconds: float) -> None:

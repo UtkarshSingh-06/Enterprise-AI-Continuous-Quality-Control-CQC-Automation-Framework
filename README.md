@@ -37,7 +37,7 @@ An enterprise-grade **ML Reliability and Quality Assurance Platform** for produc
 - **Reproducibility**: Fixed seeds, versioned artifacts, stored configs
 
 ### CI/CD Pipeline
-- Lint → Test → Model Validation → Build → Deploy
+- Lint → Test → Model Validation → Build → Deploy      
 - Code quality: Black, isort, Flake8, MyPy, Bandit (security)
 - 85% minimum test coverage
 - Quality gates block deployment on failure
